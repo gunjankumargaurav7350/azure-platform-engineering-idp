@@ -1,73 +1,57 @@
 # Azure Platform Engineering & Internal Developer Platform (IDP)
 
-Self-service **Internal Developer Platform (IDP)** setup using **Backstage Golden Path Templates**, **Standardized Azure Terraform Blueprints**, and **Self-Service GitHub Actions / Azure DevOps Pipelines**.
+Golden Path self-service setup using **Backstage** (`catalog-info.yaml` + Scaffolder `template.yaml`) backed by opinionated Azure Terraform blueprints.
 
-## Golden Path Flow
+Instead of opening Jira tickets for every new Resource Group, Key Vault, or Log Analytics workspace, application teams pick their workload name, environment, owner, and cost center in Backstage. The platform pipeline validates the request and scaffolds compliant Terraform variables with RBAC, TLS, purge protection, and private network defaults baked in.
+
+## Repository Layout
+
+```text
+.
+├── .github/workflows/idp-self-service.yml
+├── azure-pipelines.yml
+├── catalog-info.yaml
+├── docs/
+│   ├── HLD.md
+│   ├── LLD.md
+│   └── architecture-pipeline-flow.svg
+├── scripts/
+│   └── scaffold-workload.js
+├── templates/azure-workload/
+│   └── template.yaml
+└── terraform/
+    ├── main.tf
+    ├── outputs.tf
+    ├── variables.tf
+    └── versions.tf
 ```
-[ Developer Portal (Backstage Scaffolder) ]
-   • Selects Environment (dev / uat / prod), Owner, CostCenter
-   • Zero manual Azure Portal or IAM tickets required
-                 |
-                 v
-[ Self-Service Workflow Dispatch / PR ]
-   • Validates catalog & scaffolds tfvars
-   • Enforces Key Vault RBAC, TLS 1.2+, Private Storage & Tagging
-                 |
-                 v
-[ Golden Path Azure Workload Stack ]
-   • Resource Group + Log Analytics + Key Vault + Private Storage
-```
 
----
+## Architecture & Pipeline Flow
 
-## Architecture Documentation (HLD, LLD & Pipeline Design)
-
-> Full specifications: [**High-Level Design (HLD)**](./docs/HLD.md) · [**Low-Level Design (LLD)**](./docs/LLD.md)
-
-<p align="center">
-  <img src="./docs/architecture-pipeline-flow.svg" alt="Azure Platform Engineering & Internal Developer Platform (IDP) Architecture &amp; Pipeline Flow" width="100%" />
-</p>
-
-### High-Level Design (HLD)
-Enable self-service Azure infrastructure provisioning for product teams using Backstage Golden Path templates backed by security-hardened Terraform blueprints.
+![Architecture & Pipeline Flow](./docs/architecture-pipeline-flow.svg)
 
 ```mermaid
 flowchart LR
-    DEV["Application Developer"] --> BS["Backstage Portal (templates/azure-workload/template.yaml)"]
-    BS --> DISP["Dispatch GitHub Actions: idp-self-service.yml"]
-    DISP --> GEN["scaffold-workload.js (Generate tfvars)"]
-    GEN --> TF["Golden Path Terraform Stack (RG + Log Analytics + RBAC Key Vault)"]
-    TF --> READY["Compliant Azure Workload Ready"]
+    DEV["Developer"] --> BS["Backstage Portal (template.yaml)"]
+    BS --> DISP["Dispatch idp-self-service.yml"]
+    DISP --> VAL["Validate Catalog + Golden Path HCL"]
+    VAL --> SCF["scaffold-workload.js -> generated.tfvars"]
+    SCF --> AZ["Compliant Azure RG + LAW + Key Vault"]
 ```
 
-### CI/CD Pipeline Design
-```mermaid
-flowchart LR
-    T["Trigger: Push / PR / Backstage Dispatch"] --> J1["Job 1: validate_idp (Catalog + TF Validate)"]
-    J1 --> J2{"workflow_dispatch?"}
-    J2 -- "Yes" --> J3["Job 2: scaffold_preview -> generated.tfvars"]
+## Running Locally
+
+```powershell
+# Validate Backstage catalog/template and Golden Path Terraform
+node scripts/scaffold-workload.js validate
+terraform -chdir=terraform fmt -check
+terraform -chdir=terraform init -backend=false
+terraform -chdir=terraform validate
+
+# Preview generated tfvars for a workload
+node scripts/scaffold-workload.js scaffold payments prod team-payments CC-4010
 ```
 
-### Low-Level Design (LLD)
-| Component / File | Technical Responsibility |
-| :--- | :--- |
-| `catalog-info.yaml` | Backstage Component descriptor registering the Golden Path IDP service. |
-| `templates/azure-workload/template.yaml` | Backstage Scaffolder v1beta3 template collecting validated workload parameters and dispatching `idp-self-service.yml`. |
-| `terraform/main.tf` | Golden Path Azure stack creating `azurerm_resource_group`, `azurerm_log_analytics_workspace`, and hardened `azurerm_key_vault` (`rbac_authorization_enabled = true`, `purge_protection_enabled = true`, `public_network_access_enabled = false`). |
-| `scripts/scaffold-workload.js` | Validates Backstage YAML catalog/template structure and renders workload `.tfvars` files. |
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant DEV as Developer
-    participant BS as Backstage Scaffolder
-    participant GH as idp-self-service.yml
-    participant JS as scaffold-workload.js
-    participant TF as Golden Path Terraform
-    DEV->>BS: Fill workloadName, environment, owner, costCenter
-    BS->>GH: github:actions:dispatch workflow_dispatch
-    GH->>JS: node scripts/scaffold-workload.js validate
-    GH->>TF: terraform fmt -check && init -backend=false && validate
-    GH->>JS: node scripts/scaffold-workload.js scaffold <inputs>
-    JS-->>GH: Emit generated.tfvars for deployment
-```
+## Design Docs
+- [High-Level Design (HLD)](./docs/HLD.md)
+- [Low-Level Design (LLD)](./docs/LLD.md)
