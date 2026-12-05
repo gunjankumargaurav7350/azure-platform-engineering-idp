@@ -1,0 +1,61 @@
+name: IDP Golden Path Validation & Self-Service
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      workload_name:
+        description: 'Workload name (lowercase alphanumeric)'
+        required: true
+        default: 'orders'
+      environment:
+        description: 'Environment'
+        required: true
+        default: 'dev'
+        type: choice
+        options: [dev, uat, prod]
+      owner:
+        description: 'Owner team'
+        required: true
+        default: 'app-team'
+      cost_center:
+        description: 'Cost Center'
+        required: true
+        default: 'CC-1001'
+
+permissions:
+  contents: read
+
+jobs:
+  validate_idp:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: '1.14.7'
+      - name: Validate Backstage Templates & Golden Path HCL
+        run: |
+          node scripts/scaffold-workload.js validate
+          terraform -chdir=terraform fmt -check
+          terraform -chdir=terraform init -backend=false
+          terraform -chdir=terraform validate
+
+  scaffold_preview:
+    needs: validate_idp
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: |
+          node scripts/scaffold-workload.js scaffold "${{ inputs.workload_name }}" "${{ inputs.environment }}" "${{ inputs.owner }}" "${{ inputs.cost_center }}" > generated.tfvars
+          cat generated.tfvars

@@ -1,0 +1,49 @@
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: azure-secure-workload
+  title: Azure Secure Workload Golden Path
+  description: Provisions a compliant Azure Resource Group, Key Vault, Storage, and Log Analytics workspace.
+  tags:
+    - azure
+    - terraform
+    - golden-path
+spec:
+  owner: platform-engineering
+  type: infrastructure
+  parameters:
+    - title: Workload Metadata
+      required:
+        - workloadName
+        - environment
+        - owner
+        - costCenter
+      properties:
+        workloadName:
+          title: Workload Name
+          type: string
+          pattern: '^[a-z0-9-]{3,20}$'
+        environment:
+          title: Target Environment
+          type: string
+          default: dev
+          enum: [dev, uat, prod]
+        owner:
+          title: Owner Team
+          type: string
+        costCenter:
+          title: Cost Center
+          type: string
+  steps:
+    - id: trigger-idp-provision
+      name: Trigger IDP Provisioning Workflow
+      action: github:actions:dispatch
+      input:
+        workflowId: idp-self-service.yml
+        repoUrl: github.com?owner=gunjankumargaurav7350&repo=azure-platform-engineering-idp
+        branchOrTagName: main
+        workflowInputs:
+          workload_name: ${{ parameters.workloadName }}
+          environment: ${{ parameters.environment }}
+          owner: ${{ parameters.owner }}
+          cost_center: ${{ parameters.costCenter }}

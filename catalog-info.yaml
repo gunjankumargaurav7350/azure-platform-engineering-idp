@@ -1,0 +1,16 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: azure-golden-path-idp
+  description: Self-service Azure Workload Golden Path and Internal Developer Platform blueprints
+  annotations:
+    github.com/project-slug: gunjankumargaurav7350/azure-platform-engineering-idp
+  tags:
+    - azure
+    - terraform
+    - platform-engineering
+    - idp
+spec:
+  type: service
+  lifecycle: production
+  owner: platform-engineering
