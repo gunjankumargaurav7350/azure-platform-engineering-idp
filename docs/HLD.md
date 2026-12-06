@@ -1,12 +1,21 @@
-# High-Level Design — Azure Platform Engineering (IDP)
+# High-Level Design — Azure Platform Engineering & IDP
 
-## Why an Internal Developer Platform?
-Giving every developer raw `Contributor` rights on Azure leads to inconsistent naming, missing `CostCenter` tags, and insecure public Key Vaults. Conversely, routing every request through a central DevOps queue creates bottlenecks. This IDP uses **Backstage Golden Paths** to offer fast self-service while keeping security defaults non-negotiable.
+## Overview
+Backstage Golden Path self-service provisioning driven by a Parent-Child Terraform blueprint iterating over `var.workloads` (`map(object(...))`).
 
-## Architecture Diagram
-![Architecture & Pipeline Flow](./architecture-pipeline-flow.svg)
+## Parent & Child Module Architecture
+The root `terraform/` directory acts strictly as the **Parent (Composition) Layer**, iterating over typed `map(object(...))` input variables using `for_each` to invoke focused **Child Modules** under `terraform/modules/`.
 
-## Guardrails Built Into the Golden Path
-- **Restricted Developer Inputs:** Backstage only prompts for `workloadName` (`^[a-z0-9-]{3,20}$`), `environment` (`dev|uat|prod`), `owner`, and `costCenter`.
-- **Zero Direct Cloud Credentials in Portal:** Backstage triggers `github:actions:dispatch` on `idp-self-service.yml`; only the runner holds Azure OIDC/Federated credentials.
-- **Hardened Resource Defaults:** `terraform/main.tf` forces `rbac_authorization_enabled = true`, `purge_protection_enabled = true`, 90-day soft delete, and `public_network_access_enabled = false` on `azurerm_key_vault`.
+```mermaid
+flowchart LR
+    BS["Backstage Portal"] --> DISP["idp-self-service.yml"]
+    DISP --> P["Parent (terraform/)"]
+    P -->|"for_each = var.workloads"| RG["modules/resource_group"]
+    P -->|"for_each = var.workloads"| KV["modules/key_vault"]
+    P -->|"for_each = var.workloads"| VM["modules/linux_vm"]
+```
+
+## Why Parent/Child Modules with `for_each` + `map`?
+1. **No Index-Shift Destruction:** Unlike `count`, removing a middle key from a `map(object(...))` only destroys that specific resource key without cascading replacements across sibling resources.
+2. **Clear Ownership Boundaries:** Child modules own single-domain Azure resources and validation constraints, while the Parent layer wires cross-module dependencies (e.g., passing `module.resource_groups[each.value.rg_key].name` or `module.networks[each.value.vnet_key].subnet_ids`).
+3. **Cross-Region VM Image Safety:** Where Linux VMs are provisioned, child module `modules/linux_vm` uses the verified multi-region Marketplace image `Canonical / 0001-com-ubuntu-server-jammy / 22_04-lts-gen2 / latest` on `Standard_D2s_v5`, ensuring availability across regions regardless of cost tier.

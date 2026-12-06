@@ -43,7 +43,7 @@ jobs:
       - name: Validate Backstage Templates & Golden Path HCL
         run: |
           node scripts/scaffold-workload.js validate
-          terraform -chdir=terraform fmt -check
+          terraform -chdir=terraform fmt -check -recursive
           terraform -chdir=terraform init -backend=false
           terraform -chdir=terraform validate
 

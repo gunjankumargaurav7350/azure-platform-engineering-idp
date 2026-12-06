@@ -20,6 +20,12 @@ Instead of opening Jira tickets for every new Resource Group, Key Vault, or Log 
 ├── templates/azure-workload/
 │   └── template.yaml
 └── terraform/
+    ├── modules/              # Child modules (called via for_each + map)
+    │   ├── key_vault/
+    │   ├── linux_vm/
+    │   ├── log_analytics/
+    │   ├── network/
+    │   └── resource_group/
     ├── main.tf
     ├── outputs.tf
     ├── variables.tf
@@ -44,13 +50,17 @@ flowchart LR
 ```powershell
 # Validate Backstage catalog/template and Golden Path Terraform
 node scripts/scaffold-workload.js validate
-terraform -chdir=terraform fmt -check
+terraform -chdir=terraform fmt -check -recursive
 terraform -chdir=terraform init -backend=false
 terraform -chdir=terraform validate
 
 # Preview generated tfvars for a workload
 node scripts/scaffold-workload.js scaffold payments prod team-payments CC-4010
 ```
+
+### Module Layout
+
+`terraform/` acts as the **Parent module**, wiring `map(object(...))` inputs via `for_each` to child modules under `terraform/modules/` (`key_vault`, `linux_vm`, `log_analytics`, `network`, `resource_group`). Compute workloads under `modules/linux_vm` default to `Canonical / 0001-com-ubuntu-server-jammy / 22_04-lts-gen2 / latest` on `Standard_D2s_v5` for consistent multi-region image availability.
 
 ## Design Docs
 - [High-Level Design (HLD)](./docs/HLD.md)

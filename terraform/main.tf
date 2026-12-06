@@ -10,38 +10,58 @@ locals {
   }
 }
 
-resource "azurerm_resource_group" "workload" {
-  name     = "rg-${var.workload_name}-${var.environment}"
+module "resource_groups" {
+  source   = "./modules/resource_group"
+  for_each = var.workloads
+
+  name     = "rg-${var.workload_name}-${each.key}-${var.environment}"
   location = var.location
   tags     = local.tags
 }
 
-resource "azurerm_log_analytics_workspace" "telemetry" {
-  name                = "law-${var.workload_name}-${var.environment}"
-  location            = azurerm_resource_group.workload.location
-  resource_group_name = azurerm_resource_group.workload.name
-  sku                 = "PerGB2018"
-  retention_in_days   = 30
+module "log_analytics" {
+  source   = "./modules/log_analytics"
+  for_each = var.workloads
+
+  name                = "law-${var.workload_name}-${each.key}-${var.environment}"
+  location            = module.resource_groups[each.key].location
+  resource_group_name = module.resource_groups[each.key].name
   tags                = local.tags
 }
 
-#checkov:skip=CKV_AZURE_189:IDP base module enforces Deny ACLs
-#checkov:skip=CKV2_AZURE_32:Private endpoint connected via platform spoke
-resource "azurerm_key_vault" "secrets" {
-  name                          = "kv${replace(var.workload_name, "-", "")}${var.environment}01"
-  location                      = azurerm_resource_group.workload.location
-  resource_group_name           = azurerm_resource_group.workload.name
-  tenant_id                     = data.azurerm_client_config.current.tenant_id
-  sku_name                      = "standard"
-  rbac_authorization_enabled    = true
-  purge_protection_enabled      = true
-  soft_delete_retention_days    = 90
-  public_network_access_enabled = false
+module "key_vaults" {
+  source   = "./modules/key_vault"
+  for_each = var.workloads
 
-  network_acls {
-    default_action = "Deny"
-    bypass         = "AzureServices"
+  name                = "kv${replace(var.workload_name, "-", "")}${each.key}${var.environment}"
+  location            = module.resource_groups[each.key].location
+  resource_group_name = module.resource_groups[each.key].name
+  tenant_id           = data.azurerm_client_config.current.tenant_id
+  tags                = local.tags
+}
+
+module "networks" {
+  source   = "./modules/network"
+  for_each = var.workloads
+
+  vnet_name           = "vnet-${var.workload_name}-${each.key}-${var.environment}"
+  location            = module.resource_groups[each.key].location
+  resource_group_name = module.resource_groups[each.key].name
+  address_space       = each.value.address_space
+  subnets = {
+    "snet-app" = { address_prefixes = each.value.subnet_prefixes }
   }
-
   tags = local.tags
+}
+
+module "linux_vms" {
+  source   = "./modules/linux_vm"
+  for_each = var.workloads
+
+  vm_name             = "vm-${var.workload_name}-${each.key}-${var.environment}"
+  location            = module.resource_groups[each.key].location
+  resource_group_name = module.resource_groups[each.key].name
+  subnet_id           = module.networks[each.key].subnet_ids["snet-app"]
+  size                = each.value.vm_size
+  tags                = local.tags
 }

@@ -1,25 +1,24 @@
-# Low-Level Design — Azure Platform Engineering (IDP)
+# Low-Level Design — Azure Platform Engineering & IDP
 
-## Backstage & Terraform Interfaces
-| File | Contract / Responsibility |
-| :--- | :--- |
-| `catalog-info.yaml` | Registers `azure-golden-path-idp` Backstage `Component` (`lifecycle: production`) |
-| `templates/azure-workload/template.yaml` | `scaffolder.backstage.io/v1beta3` template dispatching `idp-self-service.yml` |
-| `scripts/scaffold-workload.js` | `validate` checks Backstage YAML kinds; `scaffold` renders `.tfvars` |
-| `terraform/main.tf` | Provisions `azurerm_resource_group.workload`, `azurerm_log_analytics_workspace.telemetry`, and `azurerm_key_vault.secrets` |
+## Parent Input Maps (`terraform/variables.tf`)
+- `var.workloads`: `map(object({ address_space, subnet_prefixes, vm_size }))`
 
+## Child Module Inventory (`terraform/modules/`)
+| Child Module | Resources Provisioned | Key Outputs |
+| :--- | :--- | :--- |
+| `modules/resource_group` | `azurerm_resource_group` | `id`, `name`, `location` |
+| `modules/log_analytics` | `azurerm_log_analytics_workspace` | `id` |
+| `modules/key_vault` | `azurerm_key_vault` (RBAC, purge protection) | `id`, `vault_uri` |
+| `modules/network` | `azurerm_virtual_network`, `azurerm_subnet` | `vnet_id`, `subnet_ids` |
+| `modules/linux_vm` | `azurerm_network_interface`, `azurerm_linux_virtual_machine` (Ubuntu 22.04 LTS Gen2, `Standard_D2s_v5`) | `vm_id`, `private_ip_address` |
+
+## Execution & Provisioning Sequence
 ```mermaid
 sequenceDiagram
     autonumber
-    participant DEV as Developer
-    participant BS as Backstage Scaffolder
-    participant GH as idp-self-service.yml
-    participant JS as scaffold-workload.js
-    participant TF as Terraform CLI
-    DEV->>BS: Submit workloadName, environment, owner, costCenter
-    BS->>GH: workflow_dispatch with parameters
-    GH->>JS: node scripts/scaffold-workload.js validate
-    GH->>TF: fmt -check && init -backend=false && validate
-    GH->>JS: node scripts/scaffold-workload.js scaffold ...
-    JS-->>GH: Output generated.tfvars
+    participant BS as Backstage
+    participant P as Parent (terraform/)
+    participant CH as Child Modules (5)
+    BS->>P: Pass workload parameters
+    P->>CH: Iterate var.workloads via for_each
 ```

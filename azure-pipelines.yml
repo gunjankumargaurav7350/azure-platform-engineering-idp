@@ -11,7 +11,7 @@ steps:
       versionSpec: '20.x'
   - script: |
       node scripts/scaffold-workload.js validate
-      terraform -chdir=terraform fmt -check
+      terraform -chdir=terraform fmt -check -recursive
       terraform -chdir=terraform init -backend=false
       terraform -chdir=terraform validate
     displayName: Validate IDP Catalog & Golden Path Blueprint
