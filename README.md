@@ -45,18 +45,50 @@ flowchart LR
     SCF --> AZ["Compliant Azure RG + LAW + Key Vault"]
 ```
 
-## Running Locally
+## Step-by-Step Execution Guide
 
-```powershell
-# Validate Backstage catalog/template and Golden Path Terraform
-node scripts/scaffold-workload.js validate
-terraform -chdir=terraform fmt -check -recursive
-terraform -chdir=terraform init -backend=false
-terraform -chdir=terraform validate
+### Prerequisites
+- **Node.js** `20+`
+- **Terraform** `>= 1.6.0`
+- **Azure CLI** (`az`) authenticated to your subscription (for plan/apply)
 
-# Preview generated tfvars for a workload
-node scripts/scaffold-workload.js scaffold payments prod team-payments CC-4010
-```
+### Execution Steps
+
+1. **Clone the repository**
+   ```bash
+   git clone https://github.com/gunjankumargaurav7350/azure-platform-engineering-idp.git
+   cd azure-platform-engineering-idp
+   ```
+
+2. **Validate the Backstage Golden Path catalog and template metadata**
+   ```bash
+   node --check scripts/scaffold-workload.js
+   node scripts/scaffold-workload.js validate
+   ```
+
+3. **Generate workload `tfvars` using the Golden Path scaffolder**
+   ```bash
+   node scripts/scaffold-workload.js scaffold payments prod team-payments CC-4100 > terraform/workload.auto.tfvars
+   ```
+
+4. **Format, initialize, and validate Parent + Child Terraform modules**
+   ```bash
+   terraform -chdir=terraform fmt -check -recursive
+   terraform -chdir=terraform init -backend=false
+   terraform -chdir=terraform validate
+   ```
+
+5. **Provision the scaffolded IDP workload stack in Azure**
+   ```bash
+   az login
+   terraform -chdir=terraform plan -out=tfplan
+   terraform -chdir=terraform apply tfplan
+   ```
+
+6. **Run Self-Service CI/CD & Teardown**
+   - **GitHub Actions:** [.github/workflows/idp-self-service.yml](./.github/workflows/idp-self-service.yml) (supports manual `workflow_dispatch` inputs).
+   - **Azure DevOps:** [azure-pipelines.yml](./azure-pipelines.yml).
+   - Teardown: `terraform -chdir=terraform destroy`.
 
 ### Module Layout
 
